@@ -3,6 +3,7 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.util import dt as dt_util
 from .const import DOMAIN
+from .alerts import open_window_alerts
 
 def manager_for(hass):
     entries = [e for e in hass.config_entries.async_entries(DOMAIN)
@@ -43,14 +44,7 @@ async def save_config(hass, connection, msg):
 async def get_preview(hass, connection, msg):
     try:
         manager = manager_for(hass)
-        states = {}
-        readings = {}
-        for entity in manager.referenced_entities():
-            state = hass.states.get(entity)
-            if state is not None:
-                states[entity] = state.state
-                readings[entity] = {"state": state.state, "current_temperature": state.attributes.get("current_temperature"), "unit": state.attributes.get("unit_of_measurement") or hass.config.units.temperature_unit}
-        connection.send_result(msg["id"], {"preview_only": True, "rooms": manager.evaluate(states, dt_util.now(), readings)})
+        connection.send_result(msg["id"], sample_preview(hass, manager))
     except (ValueError, TypeError, KeyError) as exc:
         connection.send_error(msg["id"], "preview_failed", str(exc))
 
@@ -97,3 +91,16 @@ async def get_history(hass, connection, msg):
         connection.send_result(msg["id"], manager_for(hass).history.export(msg["room_id"]))
     except ValueError as exc:
         connection.send_error(msg["id"], "not_loaded", str(exc))
+
+def sample_preview(hass, manager):
+    states, readings = {}, {}
+    for entity in manager.referenced_entities():
+        state = hass.states.get(entity)
+        if state is not None:
+            states[entity] = state.state
+            readings[entity] = {"state": state.state, "last_changed": state.last_changed,
+                                "current_temperature": state.attributes.get("current_temperature"),
+                                "unit": state.attributes.get("unit_of_measurement") or hass.config.units.temperature_unit}
+    now = dt_util.now()
+    return {"preview_only": True, "rooms": manager.evaluate(states, now, readings),
+            "alerts": open_window_alerts(manager.configuration(), readings, now)}
