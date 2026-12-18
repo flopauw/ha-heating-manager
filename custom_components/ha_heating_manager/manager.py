@@ -21,8 +21,24 @@ class HeatingManager:
             self._config = candidate
         return self.configuration()
 
-    def evaluate(self, states, now):
-        return preview(self._config, states, now)
+    def evaluate(self, states, now, readings=None):
+        return preview(self._config, states, now, readings)
+
+    async def set_hold(self, room_id, now, kind, value=None, minutes=60, override=False):
+        from .operating import new_hold
+        async with self._lock:
+            candidate = self.configuration()
+            room = next((r for r in candidate["rooms"] if r["id"] == room_id), None)
+            if room is None:
+                raise ValueError("Room not found")
+            if kind == "auto":
+                room.pop("hold", None)
+            else:
+                room["hold"] = new_hold(room, now, kind, value, minutes, override)
+            validate_config(candidate)
+            await self._store.async_save(candidate)
+            self._config = candidate
+        return self.configuration()
 
     def referenced_entities(self):
         ids = set()
