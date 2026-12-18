@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Heizungszentrale",
+        "description": "Lokale Heizungszentrale einrichten. Diese Entwicklungsversion berechnet nur Heizentscheidungen und steuert keine Geräte."
+      }
+    },
+    "abort": {
+      "already_configured": "Die Heizungszentrale ist bereits eingerichtet."
+    }
+  }
+}
