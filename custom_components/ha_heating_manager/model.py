@@ -28,7 +28,7 @@ def validate_slots(slots):
             occupied.update(keys)
 
 def validate_config(config):
-    if not isinstance(config, dict) or set(config) != {"rooms", "rules"}:
+    if not isinstance(config, dict) or not {"rooms", "rules"} <= set(config) or set(config) - {"rooms", "rules", "vacation"}:
         raise ValueError("Invalid configuration")
     if not isinstance(config["rooms"], list) or not isinstance(config["rules"], list):
         raise ValueError("Rooms and rules must be lists")
@@ -65,4 +65,6 @@ def validate_config(config):
             raise ValueError("Rule must reference configured contacts")
         if not rule["targets"] or not set(rule["targets"]) <= ids:
             raise ValueError("Rule must reference configured rooms")
+    from .operating import validate_operation
+    validate_operation(config)
     return config
