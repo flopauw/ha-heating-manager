@@ -1,31 +1,26 @@
 # HA Heating Manager
 
-Universal heating management for Home Assistant. **Development preview; not ready for installation or live heating control.**
+Universal local heating management for Home Assistant. **Development preview 0.2.0 — no physical device control. Not yet runtime-verified or released.**
 
-## Current implementation
-- Pure room decision engine and validated configuration model.
-- HA config entry and local per-instance storage.
-- Administrator-only authenticated WebSocket API.
-- Read-only preview using current Home Assistant contact and presence states.
-- No physical device commands, telemetry or personal settings in this repository.
+## Implemented
+- Responsive German sidebar panel: overview, rooms, heating schedules, window rules, vacation, history.
+- Local validated room configuration, multiple thermostats and contacts, reference sensor and presence selection.
+- Read-only decisions: weekly schedules, absence schedules, window rules, manual holds, dated vacation, confirmed two-hour window override.
+- External temperature reading with internal average fallback and warnings.
+- Five-minute preview sampling and seven-day bounded in-memory history (cleared on restart).
+- Long-open window warning after 30 minutes; no push delivery yet.
+- Admin-only authenticated WebSocket API; no device commands.
 
-## Preview API
-Commands (authenticated administrator connection):
-- `ha_heating_manager/config/get`: read configuration.
-- `ha_heating_manager/config/save`: replace validated configuration (config object).
-- `ha_heating_manager/devices`: list candidate entities.
-- `ha_heating_manager/preview`: compute current decisions without actuation.
+All per-instance configuration stays local. No personal data in this repository.
 
-Configuration currently consists of rooms and rules. Room IDs are stable local strings; slots use weekday numbers 0–6 (Monday–Sunday) and minutes from midnight; split overnight intervals at midnight. Rule sources are explicit binary sensor IDs and targets are room IDs. Unknown configured contacts conservatively block affected rooms in preview. Presence uses not_home states only at this stage.
+## Development tests
+Run `python -m unittest discover -s tests -v`. CI also checks Python and JavaScript syntax. These checks are not Home Assistant runtime integration tests.
 
-## Tests
-Run `python -m unittest discover -s tests -v`. The current suite defines 22 tests. HA runtime/API compatibility is not yet verified.
-
-## Next milestones
-1. Add revision-aware edits, HA integration tests, device capabilities and unavailable sensor handling.
-2. Build responsive graphical room, schedule and rule editors and preview page.
-3. Add persisted manual holds, vacation, safety, and virtual room climate entities.
-4. Implement and test device adapters, notifications and history; keep actuation disabled by default.
-5. Package a tagged Marketplace release, migrate settings locally and verify in preview before enabling live control.
+## Remaining before live control
+- Verify installation and lifecycle in Home Assistant; exercise UI and API.
+- Add revision-aware edits, better schedule editing, persistent history and notification settings.
+- Verify stale sensor detection, explicit trigger/release rule semantics, device capabilities, external sensor calibration, frost protection and fail-safe behavior.
+- Add device adapters, virtual climate entities and integration tests. Keep actuation disabled by default.
+- Migrate existing schedules locally, compare previews and test window rules before switching off legacy automations.
 
 MIT license.
