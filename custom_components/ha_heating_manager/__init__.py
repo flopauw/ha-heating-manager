@@ -2,6 +2,9 @@
 from .const import DOMAIN, STORAGE_VERSION
 
 async def async_setup_entry(hass, entry):
+    from pathlib import Path
+    from homeassistant.components import panel_custom
+    from homeassistant.components.http import StaticPathConfig
     from homeassistant.helpers.storage import Store
     from .manager import HeatingManager
     from .websocket import register_api
@@ -11,8 +14,22 @@ async def async_setup_entry(hass, entry):
         config = {"rooms": [], "rules": []}
     entry.runtime_data = HeatingManager(store, config)
     register_api(hass)
+    url = "/ha_heating_manager_static/panel.js"
+    if not hass.data.get(f"{DOMAIN}_static_registered"):
+        await hass.http.async_register_static_paths([
+            StaticPathConfig(url, str(Path(__file__).parent / "frontend" / "panel.js"), False)
+        ])
+        hass.data[f"{DOMAIN}_static_registered"] = True
+    await panel_custom.async_register_panel(
+        hass, frontend_url_path="heating-manager",
+        webcomponent_name="heating-manager-panel", module_url=url,
+        sidebar_title="Heizungszentrale", sidebar_icon="mdi:radiator",
+        require_admin=True, embed_iframe=False,
+    )
     return True
 
 async def async_unload_entry(hass, entry):
+    from homeassistant.components import frontend
+    frontend.async_remove_panel(hass, "heating-manager")
     entry.runtime_data = None
     return True
