@@ -1,24 +1,31 @@
 # HA Heating Manager
 
-Universal heating management for Home Assistant. Development prototype: not yet installable, no device control.
+Universal heating management for Home Assistant. **Development preview; not ready for installation or live heating control.**
 
-## Design
-- Local per-instance storage, no personal data in the repository.
-- Room configuration: multiple thermostats, contacts, optional reference temperature sensors.
-- Weekly schedules, presence profiles, vacation and manual holds.
-- Window rules with independent target rooms and explicit monitored contacts. All active blocks must clear before resuming the current schedule.
-- Confirmed, time-limited override; hardware safety remains mandatory.
-- Smartphone-first German interface; future localization.
+## Current implementation
+- Pure room decision engine and validated configuration model.
+- HA config entry and local per-instance storage.
+- Administrator-only authenticated WebSocket API.
+- Read-only preview using current Home Assistant contact and presence states.
+- No physical device commands, telemetry or personal settings in this repository.
 
-## First milestone
-Pure decision engine and unit tests. Run `python -m unittest discover -s tests -v`.
+## Preview API
+Commands (authenticated administrator connection):
+- `ha_heating_manager/config/get`: read configuration.
+- `ha_heating_manager/config/save`: replace validated configuration (config object).
+- `ha_heating_manager/devices`: list candidate entities.
+- `ha_heating_manager/preview`: compute current decisions without actuation.
+
+Configuration currently consists of rooms and rules. Room IDs are stable local strings; slots use weekday numbers 0–6 (Monday–Sunday) and minutes from midnight; split overnight intervals at midnight. Rule sources are explicit binary sensor IDs and targets are room IDs. Unknown configured contacts conservatively block affected rooms in preview. Presence uses not_home states only at this stage.
+
+## Tests
+Run `python -m unittest discover -s tests -v`. The current suite defines 22 tests. HA runtime/API compatibility is not yet verified.
 
 ## Next milestones
-1. Validate configuration, time zones, overnight schedules, presence, sensor availability, hysteresis, frost protection and expiry persistence.
-2. Implement HA config flow, storage, coordinator, virtual room climate entities and authenticated UI API.
-3. Implement mobile editor and preview/dry-run mode. Add real device adapter only after tests.
-4. Add HA integration tests, manifest and Marketplace metadata; package a tagged release.
-5. Migrate settings locally, compare decisions in dry-run and activate only after approval.
+1. Add revision-aware edits, HA integration tests, device capabilities and unavailable sensor handling.
+2. Build responsive graphical room, schedule and rule editors and preview page.
+3. Add persisted manual holds, vacation, safety, and virtual room climate entities.
+4. Implement and test device adapters, notifications and history; keep actuation disabled by default.
+5. Package a tagged Marketplace release, migrate settings locally and verify in preview before enabling live control.
 
-# ha-heating-manager
-Flexible Heating Management for Homeassistant 
+MIT license.
