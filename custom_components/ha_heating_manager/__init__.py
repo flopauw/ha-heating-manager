@@ -7,7 +7,10 @@ async def async_setup_entry(hass, entry):
     from homeassistant.components.http import StaticPathConfig
     from homeassistant.helpers.storage import Store
     from .manager import HeatingManager
-    from .websocket import register_api
+    from .websocket import register_api, sample_preview
+    from datetime import timedelta
+    from homeassistant.helpers.event import async_track_time_interval
+    from homeassistant.core import callback
     store = Store(hass, STORAGE_VERSION, f"{DOMAIN}.{entry.entry_id}")
     config = await store.async_load()
     if config is None:
@@ -26,6 +29,11 @@ async def async_setup_entry(hass, entry):
         sidebar_title="Heizungszentrale", sidebar_icon="mdi:radiator",
         require_admin=True, embed_iframe=False,
     )
+    @callback
+    def sample(_now):
+        sample_preview(hass, entry.runtime_data)
+    entry.async_on_unload(async_track_time_interval(hass, sample, timedelta(minutes=5)))
+    sample(None)
     return True
 
 async def async_unload_entry(hass, entry):
