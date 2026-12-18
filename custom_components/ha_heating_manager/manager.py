@@ -3,12 +3,14 @@ import asyncio
 from copy import deepcopy
 from .model import validate_config
 from .preview import preview
+from .history import PreviewHistory
 
 class HeatingManager:
     def __init__(self, store, config):
         self._store = store
         self._config = deepcopy(validate_config(config))
         self._lock = asyncio.Lock()
+        self.history = PreviewHistory()
 
     def configuration(self):
         return deepcopy(self._config)
@@ -22,7 +24,9 @@ class HeatingManager:
         return self.configuration()
 
     def evaluate(self, states, now, readings=None):
-        return preview(self._config, states, now, readings)
+        result = preview(self._config, states, now, readings)
+        self.history.record(now, result)
+        return result
 
     async def set_hold(self, room_id, now, kind, value=None, minutes=60, override=False):
         from .operating import new_hold
