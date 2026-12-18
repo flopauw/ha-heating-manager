@@ -1,7 +1,7 @@
 {
   "domain": "ha_heating_manager",
   "name": "HA Heating Manager",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "config_flow": true,
   "documentation": "https://github.com/flopauw/ha-heating-manager",
   "issue_tracker": "https://github.com/flopauw/ha-heating-manager/issues",
@@ -9,5 +9,11 @@
     "@flopauw"
   ],
   "iot_class": "local_push",
-  "requirements": []
+  "requirements": [],
+  "dependencies": [
+    "frontend",
+    "http",
+    "panel_custom",
+    "websocket_api"
+  ]
 }
