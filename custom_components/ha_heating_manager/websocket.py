@@ -4,6 +4,7 @@ from homeassistant.components import websocket_api
 from homeassistant.util import dt as dt_util
 from .const import DOMAIN
 from .alerts import open_window_alerts
+from .actuation import plan_room
 
 def manager_for(hass):
     entries = [e for e in hass.config_entries.async_entries(DOMAIN)
@@ -102,5 +103,15 @@ def sample_preview(hass, manager):
                                 "current_temperature": state.attributes.get("current_temperature"),
                                 "unit": state.attributes.get("unit_of_measurement") or hass.config.units.temperature_unit}
     now = dt_util.now()
-    return {"preview_only": True, "rooms": manager.evaluate(states, now, readings),
-            "alerts": open_window_alerts(manager.configuration(), readings, now)}
+    results = manager.evaluate(states, now, readings)
+    config = manager.configuration()
+    devices = {}
+    for room in config["rooms"]:
+        for entity in room["thermostats"]:
+            state = hass.states.get(entity)
+            if state is not None:
+                devices[entity] = {**state.attributes, "state": state.state,
+                                   "unit": hass.config.units.temperature_unit}
+        results[room["id"]]["proposed_actuation"] = plan_room(room, results[room["id"]], devices)
+    return {"preview_only": True, "rooms": results,
+            "alerts": open_window_alerts(config, readings, now)}
