@@ -14,7 +14,7 @@ def manager_for(hass):
 def register_api(hass):
     if hass.data.get(f"{DOMAIN}_api_registered"):
         return
-    for handler in (get_config, save_config, get_preview, get_devices):
+    for handler in (get_config, save_config, get_preview, get_devices, set_hold):
         websocket_api.async_register_command(hass, handler)
     hass.data[f"{DOMAIN}_api_registered"] = True
 
@@ -44,11 +44,13 @@ async def get_preview(hass, connection, msg):
     try:
         manager = manager_for(hass)
         states = {}
+        readings = {}
         for entity in manager.referenced_entities():
             state = hass.states.get(entity)
             if state is not None:
                 states[entity] = state.state
-        connection.send_result(msg["id"], {"preview_only": True, "rooms": manager.evaluate(states, dt_util.now())})
+                readings[entity] = {"state": state.state, "current_temperature": state.attributes.get("current_temperature"), "unit": state.attributes.get("unit_of_measurement") or hass.config.units.temperature_unit}
+        connection.send_result(msg["id"], {"preview_only": True, "rooms": manager.evaluate(states, dt_util.now(), readings)})
     except (ValueError, TypeError, KeyError) as exc:
         connection.send_error(msg["id"], "preview_failed", str(exc))
 
@@ -68,3 +70,21 @@ async def get_devices(hass, connection, msg):
         result.append({"entity_id": state.entity_id, "name": state.name, "domain": domain,
                        "available": state.state not in ("unknown", "unavailable")})
     connection.send_result(msg["id"], sorted(result, key=lambda x: (x["domain"], x["name"])))
+
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/hold/set",
+    vol.Required("room_id"): str,
+    vol.Required("kind"): vol.In(["auto", "next_phase", "duration", "permanent"]),
+    vol.Optional("temperature"): vol.Any(int, float),
+    vol.Optional("minutes", default=60): int,
+    vol.Optional("override", default=False): bool,
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def set_hold(hass, connection, msg):
+    try:
+        result = await manager_for(hass).set_hold(msg["room_id"], dt_util.now(), msg["kind"],
+                                                msg.get("temperature"), msg["minutes"], msg["override"])
+        connection.send_result(msg["id"], result)
+    except (ValueError, KeyError, TypeError, OSError) as exc:
+        connection.send_error(msg["id"], "invalid_hold", str(exc))
