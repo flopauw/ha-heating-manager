@@ -1,0 +1,70 @@
+"""Admin-only local configuration and preview API. No device writes."""
+import voluptuous as vol
+from homeassistant.components import websocket_api
+from homeassistant.util import dt as dt_util
+from .const import DOMAIN
+
+def manager_for(hass):
+    entries = [e for e in hass.config_entries.async_entries(DOMAIN)
+               if getattr(e, "runtime_data", None) is not None]
+    if len(entries) != 1:
+        raise ValueError("Heating Manager is not loaded")
+    return entries[0].runtime_data
+
+def register_api(hass):
+    if hass.data.get(f"{DOMAIN}_api_registered"):
+        return
+    for handler in (get_config, save_config, get_preview, get_devices):
+        websocket_api.async_register_command(hass, handler)
+    hass.data[f"{DOMAIN}_api_registered"] = True
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/config/get"})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def get_config(hass, connection, msg):
+    try:
+        connection.send_result(msg["id"], manager_for(hass).configuration())
+    except ValueError as exc:
+        connection.send_error(msg["id"], "not_loaded", str(exc))
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/config/save", vol.Required("config"): dict})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def save_config(hass, connection, msg):
+    try:
+        result = await manager_for(hass).replace_configuration(msg["config"])
+        connection.send_result(msg["id"], result)
+    except (ValueError, TypeError, KeyError) as exc:
+        connection.send_error(msg["id"], "invalid_config", str(exc))
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/preview"})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def get_preview(hass, connection, msg):
+    try:
+        manager = manager_for(hass)
+        states = {}
+        for entity in manager.referenced_entities():
+            state = hass.states.get(entity)
+            if state is not None:
+                states[entity] = state.state
+        connection.send_result(msg["id"], {"preview_only": True, "rooms": manager.evaluate(states, dt_util.now())})
+    except (ValueError, TypeError, KeyError) as exc:
+        connection.send_error(msg["id"], "preview_failed", str(exc))
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/devices"})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def get_devices(hass, connection, msg):
+    result = []
+    for state in hass.states.async_all():
+        domain = state.domain
+        if domain not in ("climate", "binary_sensor", "sensor", "person"):
+            continue
+        if domain == "sensor" and state.attributes.get("device_class") != "temperature":
+            continue
+        if domain == "binary_sensor" and state.attributes.get("device_class") not in ("window", "door", "opening"):
+            continue
+        result.append({"entity_id": state.entity_id, "name": state.name, "domain": domain,
+                       "available": state.state not in ("unknown", "unavailable")})
+    connection.send_result(msg["id"], sorted(result, key=lambda x: (x["domain"], x["name"])))
