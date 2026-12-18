@@ -14,7 +14,7 @@ def manager_for(hass):
 def register_api(hass):
     if hass.data.get(f"{DOMAIN}_api_registered"):
         return
-    for handler in (get_config, save_config, get_preview, get_devices, set_hold):
+    for handler in (get_config, save_config, get_preview, get_devices, set_hold, get_history):
         websocket_api.async_register_command(hass, handler)
     hass.data[f"{DOMAIN}_api_registered"] = True
 
@@ -88,3 +88,12 @@ async def set_hold(hass, connection, msg):
         connection.send_result(msg["id"], result)
     except (ValueError, KeyError, TypeError, OSError) as exc:
         connection.send_error(msg["id"], "invalid_hold", str(exc))
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/history", vol.Required("room_id"): str})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def get_history(hass, connection, msg):
+    try:
+        connection.send_result(msg["id"], manager_for(hass).history.export(msg["room_id"]))
+    except ValueError as exc:
+        connection.send_error(msg["id"], "not_loaded", str(exc))
