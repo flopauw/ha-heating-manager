@@ -13,7 +13,28 @@ class Runtime:
         self.legacy={}
         self.active=False
         self.guard=asyncio.Lock()
+        self.pending=None
+        self.closed=False
         self.controller=Controller(lambda:sample(hass,manager),self.send,self.permitted)
+
+    def request_tick(self):
+        if self.closed or not self.active:
+            return
+        if self.pending is None:
+            self.pending=self.hass.loop.call_later(0.25,self.dispatch_tick)
+
+    def dispatch_tick(self):
+        self.pending=None
+        if not self.closed:
+            self.hass.async_create_task(self.tick())
+
+    async def close(self):
+        self.closed=True
+        if self.pending is not None:
+            self.pending.cancel()
+            self.pending=None
+        async with self.guard:
+            await self.controller.stop()
 
     def permitted(self):
         return self.active and bool(self.legacy) and all(
@@ -39,7 +60,7 @@ class Runtime:
 
     async def tick(self,_now=None):
         async with self.guard:
-            if not self.active:
+            if self.closed or not self.active:
                 return
             if not self.permitted():
                 await self.rollback()
