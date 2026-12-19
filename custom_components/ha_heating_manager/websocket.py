@@ -35,7 +35,9 @@ async def get_config(hass, connection, msg):
 @websocket_api.async_response
 async def save_config(hass, connection, msg):
     try:
-        result = await manager_for(hass).replace_configuration(msg["config"])
+        manager = manager_for(hass)
+        result = await manager.replace_configuration(msg["config"])
+        manager.control.request_tick()
         connection.send_result(msg["id"], result)
     except (ValueError, TypeError, KeyError) as exc:
         connection.send_error(msg["id"], "invalid_config", str(exc))
@@ -79,8 +81,10 @@ async def get_devices(hass, connection, msg):
 @websocket_api.async_response
 async def set_hold(hass, connection, msg):
     try:
-        result = await manager_for(hass).set_hold(msg["room_id"], dt_util.now(), msg["kind"],
+        manager = manager_for(hass)
+        result = await manager.set_hold(msg["room_id"], dt_util.now(), msg["kind"],
                                                 msg.get("temperature"), msg["minutes"], msg["override"])
+        manager.control.request_tick()
         connection.send_result(msg["id"], result)
     except (ValueError, KeyError, TypeError, OSError) as exc:
         connection.send_error(msg["id"], "invalid_hold", str(exc))
