@@ -41,7 +41,7 @@ class Runtime:
             await self.controller.stop()
 
     def permitted(self):
-        return self.active and bool(self.legacy) and all(
+        return self.ready and not self.resume_pending and self.active and bool(self.legacy) and all(
             (state:=self.hass.states.get(e)) is not None and state.state=="off"
             for e in self.legacy)
 
@@ -58,13 +58,16 @@ class Runtime:
         data=await self.store.async_load() or {}
         self.legacy=data.get("legacy",{})
         self.active=data.get("active",False) is True
-        self.controller.enabled=self.active
+        self.controller.enabled=False
         self.resume_pending=bool(self.legacy)
-        self.startup_deadline=self.hass.loop.time()+120
+        self.startup_deadline=None
 
     async def startup(self):
         async with self.guard:
+            if self.closed:
+                return
             self.ready=True
+            self.startup_deadline=self.hass.loop.time()+120
             await self.resume()
         self.request_tick()
 
