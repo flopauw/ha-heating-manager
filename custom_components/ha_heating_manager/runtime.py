@@ -34,6 +34,8 @@ class Runtime:
         self.legacy=data.get("legacy",{})
         self.active=data.get("active",False) is True
         self.controller.enabled=self.active
+        if self.legacy and not self.active:
+            await self.rollback()
 
     async def tick(self,_now=None):
         async with self.guard:
