@@ -17,7 +17,7 @@ def manager_for(hass):
 def register_api(hass):
     if hass.data.get(f"{DOMAIN}_api_registered"):
         return
-    for handler in (get_config, save_config, get_preview, get_devices, set_hold, get_history):
+    for handler in (get_config, save_config, get_preview, get_devices, set_hold, get_history, control_status, control_set):
         websocket_api.async_register_command(hass, handler)
     hass.data[f"{DOMAIN}_api_registered"] = True
 
@@ -114,5 +114,25 @@ def sample_preview(hass, manager):
                 devices[entity] = {**state.attributes, "state": state.state,
                                    "unit": hass.config.units.temperature_unit}
         results[room["id"]]["proposed_actuation"] = plan_room(room, results[room["id"]], devices)
-    return {"preview_only": True, "rooms": results,
+    return {"preview_only": not getattr(getattr(manager,"control",None),"active",False), "rooms": results,
             "alerts": open_window_alerts(config, readings, now)}
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/control/status"})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def control_status(hass, connection, msg):
+    connection.send_result(msg["id"], manager_for(hass).control.status())
+
+@websocket_api.websocket_command({vol.Required("type"): f"{DOMAIN}/control/set",vol.Required("active"):bool,vol.Optional("legacy",default=[]):[str]})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def control_set(hass, connection, msg):
+    try:
+        runtime=manager_for(hass).control
+        if msg["active"]:
+            await runtime.activate(msg["legacy"])
+        else:
+            await runtime.disable()
+        connection.send_result(msg["id"],runtime.status())
+    except Exception as exc:
+        connection.send_error(msg["id"],"control_failed",str(exc))
