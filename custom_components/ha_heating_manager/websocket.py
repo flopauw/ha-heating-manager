@@ -5,6 +5,7 @@ from homeassistant.util import dt as dt_util
 from .const import DOMAIN
 from .alerts import open_window_alerts
 from .actuation import plan_room
+from .discovery import is_temperature
 
 def manager_for(hass):
     entries = [e for e in hass.config_entries.async_entries(DOMAIN)
@@ -58,7 +59,7 @@ async def get_devices(hass, connection, msg):
         domain = state.domain
         if domain not in ("climate", "binary_sensor", "sensor", "person"):
             continue
-        if domain == "sensor" and state.attributes.get("device_class") != "temperature":
+        if domain == "sensor" and not is_temperature(state.attributes):
             continue
         if domain == "binary_sensor" and state.attributes.get("device_class") not in ("window", "door", "opening"):
             continue
@@ -101,7 +102,7 @@ def sample_preview(hass, manager):
             states[entity] = state.state
             readings[entity] = {"state": state.state, "last_changed": state.last_changed,
                                 "current_temperature": state.attributes.get("current_temperature"),
-                                "unit": state.attributes.get("unit_of_measurement") or hass.config.units.temperature_unit}
+                                "unit": state.attributes.get("unit_of_measurement") if state.domain == "sensor" else hass.config.units.temperature_unit}
     now = dt_util.now()
     results = manager.evaluate(states, now, readings)
     config = manager.configuration()
