@@ -8,7 +8,7 @@ def numeric(value):
 def plan_room(room, decision, devices, frost=7):
     """Return proposed service calls and warnings; refuse ambiguous capabilities.
 
-    External readings are not used to manipulate physical setpoints yet.
+    External readings can provide bounded setpoint compensation.
     Frost protection is a proposed room-level safeguard, not a hardware guarantee.
     """
     actual=decision.get("actual_temperature")
@@ -45,11 +45,15 @@ def plan_room(room, decision, devices, frost=7):
         if not all(numeric(v) for v in (low,high,step)) or step<=0 or low>high or state.get("unit")!="°C":
             warnings.append("unsupported_capabilities:"+entity)
             continue
-        if not low<=target<=high:
+        device_target=target
+        if decision.get('temperature_source')=='external' and decision.get('reason')!='window' and actual>frost:
+            from .regulation import compensated_target
+            device_target=compensated_target(target,actual,state.get('current_temperature'),low,high)
+        if not low<=device_target<=high:
             warnings.append("target_out_of_range:"+entity)
             continue
         dlow,dstep=Decimal(str(low)),Decimal(str(step))
-        rounded=float(dlow+((Decimal(str(target))-dlow)/dstep).quantize(Decimal("1"),rounding=ROUND_HALF_UP)*dstep)
+        rounded=float(dlow+((Decimal(str(device_target))-dlow)/dstep).quantize(Decimal("1"),rounding=ROUND_HALF_UP)*dstep)
         if not low<=rounded<=high:
             warnings.append("target_out_of_range:"+entity)
             continue
