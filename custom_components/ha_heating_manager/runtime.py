@@ -15,10 +15,14 @@ class Runtime:
         self.guard=asyncio.Lock()
         self.pending=None
         self.closed=False
+        self.ready=False
+        self.resume_pending=False
+        self.startup_deadline=None
+        self.recovery_error=None
         self.controller=Controller(lambda:sample(hass,manager),self.send,self.permitted)
 
     def request_tick(self):
-        if self.closed or not self.active:
+        if self.closed or not self.ready or not self.active:
             return
         if self.pending is None:
             self.pending=self.hass.loop.call_later(0.25,self.dispatch_tick)
@@ -55,12 +59,43 @@ class Runtime:
         self.legacy=data.get("legacy",{})
         self.active=data.get("active",False) is True
         self.controller.enabled=self.active
-        if self.legacy and not self.active:
+        self.resume_pending=bool(self.legacy)
+        self.startup_deadline=self.hass.loop.time()+120
+
+    async def startup(self):
+        async with self.guard:
+            self.ready=True
+            await self.resume()
+        self.request_tick()
+
+    async def resume(self):
+        if not self.resume_pending:
+            return
+        # At startup the scheduler and automation entities may not exist yet.
+        states=[self.hass.states.get(e) for e in self.legacy]
+        if any(s is None or s.state not in ('on','off') for s in states):
+            if self.hass.loop.time()<self.startup_deadline:
+                return
+            self.recovery_error='Legacy entities not ready; recovery pending'
+            return
+        if self.active and all(s.state=='off' for s in states):
+            self.resume_pending=False
+            self.controller.enabled=True
+            self.recovery_error=None
+        else:
             await self.rollback()
 
     async def tick(self,_now=None):
         async with self.guard:
-            if self.closed or not self.active:
+            if self.closed or not self.ready:
+                return
+            if self.resume_pending:
+                await self.resume()
+                if self.resume_pending:
+                    return
+            if not self.active:
+                if self.legacy:
+                    await self.rollback()
                 return
             if not self.permitted():
                 await self.rollback()
@@ -70,6 +105,8 @@ class Runtime:
 
     async def activate(self,entities):
         async with self.guard:
+            if not self.ready:
+                raise ValueError('Home Assistant startup not complete')
             if self.active or self.legacy:
                 raise ValueError("Existing activation or recovery pending")
             if not entities or any(not e.startswith(("automation.","switch.schedule_")) for e in entities):
@@ -98,11 +135,23 @@ class Runtime:
 
     async def rollback(self):
         self.active=False
+        self.resume_pending=False
         await self.controller.stop()
         await self.store.async_save({"active":False,"legacy":self.legacy})
+        errors=[]
         for e,state in self.legacy.items():
-            await self.hass.services.async_call(e.split(".")[0],"turn_"+state,{},target={"entity_id":e},blocking=True)
+            try:
+                await self.hass.services.async_call(e.split('.')[0],'turn_'+state,{'stop_actions':True} if e.startswith('automation.') and state=='off' else {},target={'entity_id':e},blocking=True)
+                actual=self.hass.states.get(e)
+                if actual is None or actual.state!=state:
+                    errors.append(e)
+            except Exception:
+                errors.append(e)
+        if errors:
+            self.recovery_error='Legacy restore pending: '+', '.join(errors)
+            return
         self.legacy={}
+        self.recovery_error=None
         await self.store.async_save({"active":False,"legacy":{}})
 
     async def disable(self):
@@ -110,4 +159,4 @@ class Runtime:
             await self.rollback()
 
     def status(self):
-        return {"active":self.active,"interlock":self.permitted(),"legacy":self.legacy,"error":self.controller.last_error}
+        return {"active":self.active,"interlock":self.permitted(),"legacy":self.legacy,"error":self.recovery_error or self.controller.last_error,"starting":not self.ready or self.resume_pending}
